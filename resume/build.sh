@@ -2,14 +2,19 @@
 # Build the published one-page resume.
 # Source: resume/forward-deployed.html
 # Output: public/documents/Mitchell-Dawkins-II-Resume.pdf
+# Foundation (ministry/nonprofit) variant: resume/foundation.html -> Mitchell-Dawkins-II-Resume-Foundation.pdf
+#   run: bash resume/build.sh foundation
 # resume/resume.html is the longer record and is not published.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-
 if [ ! -f "$CHROME" ]; then
-  echo "error: Google Chrome not found at $CHROME" >&2
+  CHROME="$(command -v google-chrome || command -v chromium || true)"
+fi
+
+if [ -z "$CHROME" ] || [ ! -f "$CHROME" ]; then
+  echo "error: Google Chrome not found" >&2
   exit 1
 fi
 
@@ -22,6 +27,7 @@ build_one() {
   "$CHROME" \
     --headless=new \
     --disable-gpu \
+    --no-sandbox \
     --no-pdf-header-footer \
     --print-to-pdf="$out" \
     "file://$src" 2>/dev/null
@@ -29,12 +35,22 @@ build_one() {
 }
 
 SITE_PDF="$REPO_ROOT/public/documents/Mitchell-Dawkins-II-Resume.pdf"
+FOUNDATION_PDF="$REPO_ROOT/public/documents/Mitchell-Dawkins-II-Resume-Foundation.pdf"
 
-build_one \
-  "$REPO_ROOT/resume/forward-deployed.html" \
-  "$SITE_PDF"
+# Usage: build.sh [site|foundation|all]   (default: site)
+TARGET="${1:-site}"
+PDFS=()
+if [ "$TARGET" = "site" ] || [ "$TARGET" = "all" ]; then
+  build_one "$REPO_ROOT/resume/forward-deployed.html" "$SITE_PDF"
+  PDFS+=("$SITE_PDF")
+fi
+if [ "$TARGET" = "foundation" ] || [ "$TARGET" = "all" ]; then
+  build_one "$REPO_ROOT/resume/foundation.html" "$FOUNDATION_PDF"
+  PDFS+=("$FOUNDATION_PDF")
+fi
 
-python3 - "$SITE_PDF" << 'PY'
+for PDF in "${PDFS[@]}"; do
+python3 - "$PDF" << 'PY'
 import sys
 import pymupdf
 
@@ -55,3 +71,4 @@ import os
 os.replace(tmp, path)
 print(f"Set document title on {path}")
 PY
+done
